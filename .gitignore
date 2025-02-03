@@ -1,0 +1,49 @@
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.venv/
+venv/
+env/
+.env
+.env.local
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# model + data caches
+models/
+data/raw/
+data/interim/
+data/processed/
+*.gguf
+*.safetensors
+*.bin
+
+# bench outputs
+benchmarks/runs/
+benchmarks/logs/
+*.parquet
+!benchmarks/results/*.csv
+
+# k8s local state
+.kube-local/
+kubeconfig-*
+
+# helm chart lock
+helm/*/charts/
+helm/*/Chart.lock
+
+# ide
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
