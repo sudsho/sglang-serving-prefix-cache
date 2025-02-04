@@ -1,0 +1,34 @@
+# SGLang launch flags for the shared-preamble RAG deploy.
+# Consumed by scripts/launch_sglang.sh and by the k8s configmap.
+#
+# Flag reference: https://docs.sglang.ai/backend/server_arguments.html
+
+model_path: Qwen/Qwen2.5-14B-Instruct
+tokenizer_path: Qwen/Qwen2.5-14B-Instruct
+served_model_name: qwen
+
+host: 0.0.0.0
+port: 30000
+
+# scheduling
+tp_size: 1
+mem_fraction_static: 0.90
+chunked_prefill_size: 8192
+max_running_requests: 256
+max_total_tokens: 65536
+schedule_policy: lpm       # longest-prefix-match; the whole point of this repo
+
+# prefix caching
+disable_radix_cache: false
+enable_hierarchical_cache: false   # keep single-tier for the benchmark
+
+# perf
+attention_backend: flashinfer
+sampling_backend: flashinfer
+kv_cache_dtype: auto
+enable_torch_compile: false
+
+# runtime
+log_level: info
+show_time_cost: true
+enable_metrics: true
