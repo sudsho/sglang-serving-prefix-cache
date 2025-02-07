@@ -66,12 +66,15 @@ class VllmClient(RagClient):
                         continue
                     choices = obj.get("choices", [])
                     if choices:
-                        delta = choices[0].get("delta", {})
+                        delta = choices[0].get("delta") or {}
                         piece = delta.get("content")
                         if piece:
                             if ttft is None:
                                 ttft = (time.perf_counter() - t0) * 1000.0
                             chunks.append(piece)
+                    # vllm 0.7 sends a final chunk with empty choices and only a
+                    # usage block; guard against KeyError above and pick up
+                    # counts here.
                     usage = obj.get("usage")
                     if usage:
                         prompt_tokens = usage.get("prompt_tokens", prompt_tokens)
