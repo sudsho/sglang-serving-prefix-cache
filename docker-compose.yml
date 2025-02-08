@@ -1,0 +1,85 @@
+# Compose stack for local benchmarking:
+#   sglang: SGLang server (port 30000)
+#   vllm:   vLLM 0.7 baseline server (port 30001)
+#   prom:   Prometheus (port 9090) scraping both servers
+#   grafana: Grafana (port 3000), auto-provisioned dashboard
+#   client:  runs the bench harness against both, writes results to volume
+#
+# Both server containers need one visible GPU each. On a single-GPU box run
+#   `docker compose up sglang prom grafana`
+# to skip vllm.
+
+services:
+  sglang:
+    build: .
+    image: sglang-serve:local
+    ports:
+      - "30000:30000"
+    volumes:
+      - hf-cache:/root/.cache/huggingface
+    shm_size: "32gb"
+    environment:
+      - CUDA_VISIBLE_DEVICES=0
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+  vllm:
+    image: vllm/vllm-openai:v0.7.0
+    ports:
+      - "30001:8000"
+    volumes:
+      - hf-cache:/root/.cache/huggingface
+    shm_size: "32gb"
+    environment:
+      - CUDA_VISIBLE_DEVICES=1
+    command:
+      - --model=Qwen/Qwen2.5-14B-Instruct
+      - --port=8000
+      - --enable-prefix-caching
+      - --gpu-memory-utilization=0.9
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+  prom:
+    image: prom/prometheus:v3.1.0
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+
+  grafana:
+    image: grafana/grafana:11.4.0
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./monitoring/grafana-dashboard.json:/var/lib/grafana/dashboards/sglang.json:ro
+      - ./monitoring/grafana-provisioning:/etc/grafana/provisioning:ro
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_AUTH_ANONYMOUS_ENABLED=true
+
+  client:
+    image: sglang-serve:local
+    depends_on:
+      - sglang
+      - vllm
+    environment:
+      - SGLANG_URL=http://sglang:30000
+      - VLLM_URL=http://vllm:8000
+      - MODEL_ID=Qwen/Qwen2.5-14B-Instruct
+    volumes:
+      - ./benchmarks:/app/benchmarks
+    command: ["python3", "-m", "src.bench.run_bench", "--config", "configs/workload.yaml"]
+
+volumes:
+  hf-cache:
