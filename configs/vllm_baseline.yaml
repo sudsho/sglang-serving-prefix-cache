@@ -1,0 +1,30 @@
+# vLLM 0.7.0 launch flags for the baseline server. Kept side-by-side with
+# sglang_serve.yaml so a reviewer can diff the two configs and see the
+# choices that are shared vs the ones specific to each engine.
+
+model: Qwen/Qwen2.5-14B-Instruct
+served_model_name: qwen
+
+host: 0.0.0.0
+port: 30001
+
+# scheduling
+tensor_parallel_size: 1
+gpu_memory_utilization: 0.90
+max_model_len: 32768
+max_num_seqs: 256
+
+# prefix caching
+enable_prefix_caching: true
+# block-level hashing; vllm uses 16-token blocks by default. Kept at the
+# default so the block boundary is what upstream ships.
+block_size: 16
+
+# perf
+enforce_eager: false
+dtype: auto
+kv_cache_dtype: auto
+
+# metrics
+disable_log_stats: false
+enable_metrics: true
