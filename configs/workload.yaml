@@ -1,0 +1,30 @@
+# Workload spec for the throughput + latency bench.
+#
+# The bench harness fans out `concurrency` async workers. Each worker picks
+# a query from `queries_path` uniformly at random and sends a chat/completions
+# request. The workload runs for `warmup_sec + duration_sec` and only the
+# window after warmup counts toward the reported numbers.
+
+endpoints:
+  sglang: http://localhost:30000
+  vllm:   http://localhost:30001
+
+model: Qwen/Qwen2.5-14B-Instruct
+
+queries_path: src/queries/rag_queries.jsonl
+
+concurrency: 200
+duration_sec: 300
+warmup_sec: 60
+
+# sampling knobs applied to every request
+max_tokens: 256
+temperature: 0.0
+
+# what the bench dumps to disk
+out_dir: benchmarks/results
+run_id: baseline-feb2025
+
+# a run of 200 concurrent clients against a single H100 saturates a 14B
+# model, so a shorter duration is fine for a smoke run. bump to 600 for a
+# publishable measurement.
