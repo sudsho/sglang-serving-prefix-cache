@@ -76,8 +76,9 @@ async def _run_one_engine(
 ) -> tuple[list[RagResult], float]:
     """Fan out `concurrency` workers, run for warmup + duration.
 
-    Returns the list of measured results (post-warmup) and the wall time of
-    the measurement window.
+    Returns the list of measured results (post-warmup) and the actual wall
+    time of the measurement window (may drift by a few hundred ms because
+    workers finish their in-flight request before shutting down).
     """
     limits = httpx.Limits(max_connections=concurrency * 2, max_keepalive_connections=concurrency)
     results: list[RagResult] = []
@@ -101,10 +102,18 @@ async def _run_one_engine(
             )
             for i in range(concurrency)
         ]
-        print(f"[{name}] warmup {warmup_sec}s + measure {duration_sec}s at C={concurrency}")
+        print(
+            f"[{name}] warmup {warmup_sec}s + measure {duration_sec}s at C={concurrency}",
+            flush=True,
+        )
+        measured_start = time.perf_counter()
         await asyncio.gather(*tasks)
-    wall = float(duration_sec)
-    print(f"[{name}] done: {len(results)} measured requests over ~{wall:.0f}s")
+        measured_end = time.perf_counter()
+    # measurement window is stop_at - start_recording_at, but if workers
+    # were still draining at stop_at we prefer the actual last-observed
+    # wall clock rather than the nominal window.
+    wall = max(1e-3, min(duration_sec, measured_end - max(measured_start, start_recording_at)))
+    print(f"[{name}] done: {len(results)} measured requests over {wall:.1f}s", flush=True)
     return results, wall
 
 
