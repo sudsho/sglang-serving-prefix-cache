@@ -117,6 +117,26 @@ def watch(base_url: str, interval: float, iters: int) -> list[dict]:
     return out
 
 
+def aggregate(rows: list[dict]) -> dict:
+    """Boil a list of snapshots down to a single row for the report."""
+    if not rows:
+        return {}
+    hits = [r["cache_hit_rate"] for r in rows]
+    util = [r["kv_utilization"] for r in rows]
+    running = [r["running_reqs"] for r in rows]
+    queued = [r["queued_reqs"] for r in rows]
+    n = len(rows)
+    return {
+        "samples": n,
+        "cache_hit_rate_mean": round(sum(hits) / n, 4),
+        "cache_hit_rate_max": round(max(hits), 4),
+        "kv_utilization_mean": round(sum(util) / n, 4),
+        "kv_utilization_max": round(max(util), 4),
+        "running_reqs_max": max(running),
+        "queued_reqs_max": max(queued),
+    }
+
+
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--url", default="http://localhost:30000")
