@@ -214,6 +214,14 @@ async def _main_async(cfg_path: Path, engines: list[str]) -> None:
         json.dumps(summaries, indent=2), encoding="utf-8"
     )
 
+    # produce the human-facing report right after the run so we do not have
+    # to remember to invoke report_gen separately.
+    from .report_gen import build_report
+
+    md_path, csv_path = build_report(summaries, out_dir, run_id)
+    print(f"[report] {md_path}")
+    print(f"[report] {csv_path}")
+
 
 def main() -> None:
     p = argparse.ArgumentParser()
