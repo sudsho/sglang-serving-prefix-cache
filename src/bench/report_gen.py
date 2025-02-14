@@ -13,18 +13,27 @@ from pathlib import Path
 from typing import Iterable
 
 
-def percentile(values: list[float], q: float) -> float:
-    """Linear-interpolation percentile, no numpy dep. `q` in [0, 1]."""
-    if not values:
-        return 0.0
-    if len(values) == 1:
-        return values[0]
+def percentile(values, q: float) -> float:
+    """Linear-interpolation percentile, no numpy dep. `q` in [0, 1].
+
+    Accepts any iterable (list, tuple, generator). Previously required a
+    list, which meant callers that passed a generator saw a zero from the
+    empty-check falling through to the sort step.
+    """
     ordered = sorted(values)
+    if not ordered:
+        return 0.0
+    if len(ordered) == 1:
+        return float(ordered[0])
+    if q <= 0:
+        return float(ordered[0])
+    if q >= 1:
+        return float(ordered[-1])
     pos = q * (len(ordered) - 1)
     lo = int(pos)
     hi = min(lo + 1, len(ordered) - 1)
     frac = pos - lo
-    return ordered[lo] * (1 - frac) + ordered[hi] * frac
+    return float(ordered[lo]) * (1 - frac) + float(ordered[hi]) * frac
 
 
 def _read_csv(path: Path) -> list[dict]:
