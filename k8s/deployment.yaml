@@ -1,0 +1,107 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sglang-serve
+  namespace: llm-serving
+  labels:
+    app.kubernetes.io/name: sglang-serve
+    app.kubernetes.io/component: inference
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: sglang-serve
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: sglang-serve
+        app.kubernetes.io/component: inference
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "30000"
+        prometheus.io/path: "/metrics"
+    spec:
+      terminationGracePeriodSeconds: 45
+      volumes:
+        - name: hf-cache
+          persistentVolumeClaim:
+            claimName: hf-cache-pvc
+        - name: shm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 32Gi
+        - name: launch-flags
+          configMap:
+            name: sglang-launch-flags
+      containers:
+        - name: sglang
+          image: lmsysorg/sglang:v0.4.1.post1-cu121
+          imagePullPolicy: IfNotPresent
+          args:
+            - "python3"
+            - "-m"
+            - "sglang.launch_server"
+            - "--model-path"
+            - "$(MODEL_ID)"
+            - "--port"
+            - "30000"
+            - "--enable-radix-cache"
+            - "--chunked-prefill-size"
+            - "8192"
+            - "--enable-metrics"
+            - "--mem-fraction-static"
+            - "0.90"
+          env:
+            - name: MODEL_ID
+              valueFrom:
+                configMapKeyRef:
+                  name: sglang-launch-flags
+                  key: MODEL_ID
+            - name: HF_HOME
+              value: /root/.cache/huggingface
+            - name: PYTHONUNBUFFERED
+              value: "1"
+          ports:
+            - name: http
+              containerPort: 30000
+              protocol: TCP
+          volumeMounts:
+            - name: hf-cache
+              mountPath: /root/.cache/huggingface
+            - name: shm
+              mountPath: /dev/shm
+            - name: launch-flags
+              mountPath: /etc/sglang
+              readOnly: true
+          resources:
+            requests:
+              cpu: "4"
+              memory: 32Gi
+              nvidia.com/gpu: "1"
+            limits:
+              nvidia.com/gpu: "1"
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 15
+            failureThreshold: 40
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 6
