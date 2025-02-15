@@ -1,0 +1,12 @@
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: sglang-serve
+  namespace: llm-serving
+spec:
+  # keep at least one replica up during node drains / voluntary disruptions.
+  # matches the HPA min so a scale-in cannot violate the PDB.
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: sglang-serve
