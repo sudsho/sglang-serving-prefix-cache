@@ -1,0 +1,25 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: sglang-launch-flags
+  namespace: llm-serving
+data:
+  MODEL_ID: "Qwen/Qwen2.5-14B-Instruct"
+  ENABLE_RADIX_CACHE: "true"
+  CHUNKED_PREFILL_SIZE: "8192"
+  MEM_FRACTION_STATIC: "0.90"
+  SCHEDULE_POLICY: "lpm"
+  ATTENTION_BACKEND: "flashinfer"
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: hf-cache-pvc
+  namespace: llm-serving
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 200Gi
+  # set storageClassName to what your cluster provides; for aws set to gp3
+  # storageClassName: gp3
