@@ -1,0 +1,14 @@
+apiVersion: v2
+name: sglang-serve
+description: Helm chart for the sglang RadixAttention prefix-cache serving stack
+type: application
+version: 0.1.0
+appVersion: "0.4.1"
+maintainers:
+  - name: Sudhanshu Srivastava
+keywords:
+  - llm
+  - inference
+  - sglang
+  - prefix-cache
+  - radix-attention

@@ -1,0 +1,61 @@
+# Default values for sglang-serve. Override with a `--values my.yaml` on install.
+
+image:
+  repository: lmsysorg/sglang
+  tag: v0.4.1.post1-cu121
+  pullPolicy: IfNotPresent
+
+replicaCount: 1
+
+serve:
+  modelId: Qwen/Qwen2.5-14B-Instruct
+  port: 30000
+  enableRadixCache: true
+  chunkedPrefillSize: 8192
+  memFractionStatic: 0.90
+  schedulePolicy: lpm
+  attentionBackend: flashinfer
+  extraArgs: []
+
+resources:
+  requests:
+    cpu: "4"
+    memory: 32Gi
+    nvidia.com/gpu: 1
+  limits:
+    nvidia.com/gpu: 1
+
+hfCache:
+  create: true
+  size: 200Gi
+  storageClass: ""
+
+shm:
+  size: 32Gi
+
+service:
+  type: ClusterIP
+  port: 80
+
+hpa:
+  enabled: true
+  minReplicas: 1
+  maxReplicas: 8
+  targetRunningReqs: 80
+  cpuUtilization: 70
+
+pdb:
+  enabled: true
+  minAvailable: 1
+
+metrics:
+  enabled: true
+  scrapePort: 30000
+  path: /metrics
+
+podAnnotations: {}
+podLabels: {}
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
