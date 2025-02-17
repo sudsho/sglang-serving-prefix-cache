@@ -1,0 +1,45 @@
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: sglang-serve
+  namespace: llm-serving
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: sglang-serve
+  minReplicas: 1
+  maxReplicas: 8
+  behavior:
+    scaleUp:
+      # allow doubling every 60 s when load surges
+      stabilizationWindowSeconds: 30
+      policies:
+        - type: Percent
+          value: 100
+          periodSeconds: 60
+    scaleDown:
+      # slow down scale-in so a brief lull does not evict a warm cache
+      stabilizationWindowSeconds: 300
+      policies:
+        - type: Pods
+          value: 1
+          periodSeconds: 120
+  metrics:
+    # scale on the LLM-specific "running requests" gauge exposed by sglang.
+    # requires prometheus-adapter mapping sglang_num_running_reqs -> a
+    # custom.metrics.k8s.io external metric with the same name.
+    - type: Pods
+      pods:
+        metric:
+          name: sglang_num_running_reqs
+        target:
+          type: AverageValue
+          averageValue: "80"
+    # secondary signal so we do not sit idle if the primary metric drops
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
