@@ -1,0 +1,16 @@
+{{- if .Values.hfCache.create }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "sglang-serve.fullname" . }}-hf
+  labels:
+    {{- include "sglang-serve.labels" . | nindent 4 }}
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: {{ .Values.hfCache.size }}
+  {{- with .Values.hfCache.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+{{- end }}

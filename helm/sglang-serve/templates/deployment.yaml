@@ -1,0 +1,106 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "sglang-serve.fullname" . }}
+  labels:
+    {{- include "sglang-serve.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "sglang-serve.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "sglang-serve.selectorLabels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      terminationGracePeriodSeconds: 45
+      volumes:
+        - name: shm
+          emptyDir:
+            medium: Memory
+            sizeLimit: {{ .Values.shm.size }}
+        {{- if .Values.hfCache.create }}
+        - name: hf-cache
+          persistentVolumeClaim:
+            claimName: {{ include "sglang-serve.fullname" . }}-hf
+        {{- end }}
+      containers:
+        - name: sglang
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args:
+            - python3
+            - -m
+            - sglang.launch_server
+            - --model-path
+            - {{ .Values.serve.modelId | quote }}
+            - --port
+            - {{ .Values.serve.port | quote }}
+            {{- if .Values.serve.enableRadixCache }}
+            - --enable-radix-cache
+            {{- end }}
+            - --chunked-prefill-size
+            - {{ .Values.serve.chunkedPrefillSize | quote }}
+            - --mem-fraction-static
+            - {{ .Values.serve.memFractionStatic | quote }}
+            - --schedule-policy
+            - {{ .Values.serve.schedulePolicy | quote }}
+            - --attention-backend
+            - {{ .Values.serve.attentionBackend | quote }}
+            {{- if .Values.metrics.enabled }}
+            - --enable-metrics
+            {{- end }}
+            {{- range .Values.serve.extraArgs }}
+            - {{ . | quote }}
+            {{- end }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.serve.port }}
+              protocol: TCP
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: shm
+              mountPath: /dev/shm
+            {{- if .Values.hfCache.create }}
+            - name: hf-cache
+              mountPath: /root/.cache/huggingface
+            {{- end }}
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 15
+            failureThreshold: 40
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 30
+            failureThreshold: 6
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
