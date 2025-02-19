@@ -1,0 +1,29 @@
+global:
+  scrape_interval: 5s
+  evaluation_interval: 15s
+  external_labels:
+    cluster: local
+    env: dev
+
+scrape_configs:
+  - job_name: sglang
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["sglang:30000"]
+        labels:
+          engine: sglang
+
+  - job_name: vllm
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["vllm:8000"]
+        labels:
+          engine: vllm
+
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+
+# On k8s use the kubernetes_sd_configs form and a pod-scrape annotation
+# filter instead of static targets. See docs/k8s_deploy.md for the exact
+# relabel_configs when using prometheus-operator + ServiceMonitor.
