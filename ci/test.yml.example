@@ -1,0 +1,53 @@
+# Copy this to .github/workflows/test.yml once your token has the workflow scope.
+# It is checked in as a `.example` because the token used to push this repo
+# does not have the workflow scope.
+
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+
+      - name: install
+        run: |
+          python -m pip install --upgrade pip
+          # skip the heavy sglang + vllm deps for CI. tests only need
+          # httpx + pytest + pyyaml + pydantic. keep this in sync with
+          # the actual imports in the test modules.
+          pip install httpx==0.28.1 pytest==8.3.4 pytest-asyncio==0.25.2 \
+                      pyyaml==6.0.2 pydantic==2.10.4 ruff==0.9.2
+
+      - name: lint
+        run: ruff check src tests
+
+      - name: test
+        run: pytest -q
+
+  helm-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.16.3
+      - name: helm lint
+        run: helm lint helm/sglang-serve
+      - name: helm template smoke
+        run: helm template test helm/sglang-serve > /tmp/rendered.yaml && wc -l /tmp/rendered.yaml
