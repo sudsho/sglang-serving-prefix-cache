@@ -68,16 +68,37 @@ generator that hits both endpoints with the same workload.
 
 ## Kubernetes
 
-`k8s/` has a full manifest set: `deployment.yaml` requests one H100,
-`service.yaml` is a ClusterIP + optional LoadBalancer, `hpa.yaml` scales
-on a custom `sglang_running_requests` metric via the prometheus adapter,
-`pdb.yaml` keeps at least one replica up during voluntary disruptions.
-`configmap.yaml` holds the launch flags.
+`k8s/` has a full manifest set: `deployment.yaml` requests one GPU,
+`service.yaml` is a ClusterIP with an optional NLB variant,
+`hpa.yaml` scales on the custom `sglang_num_running_reqs` metric via
+prometheus-adapter, `pdb.yaml` keeps at least one replica up during
+voluntary disruptions, `configmap.yaml` holds the launch flags and a
+PVC spec for the HF model cache.
 
-Helm chart lives under `helm/sglang-serve/` for parameterized installs.
+Apply order:
 
-See `docs/k8s_deploy.md` for the full deploy walk-through including how to
-wire the prometheus adapter for HPA on custom LLM metrics.
+```
+kubectl create namespace llm-serving
+kubectl apply -f k8s/configmap.yaml
+kubectl apply -f k8s/deployment.yaml
+kubectl apply -f k8s/service.yaml
+kubectl apply -f k8s/pdb.yaml
+kubectl apply -f k8s/hpa.yaml
+```
+
+Helm chart at `helm/sglang-serve/`:
+
+```
+helm upgrade --install sglang ./helm/sglang-serve \
+  --namespace llm-serving --create-namespace \
+  --set serve.modelId=Qwen/Qwen2.5-14B-Instruct \
+  --set hfCache.storageClass=gp3 \
+  --set hpa.maxReplicas=8
+```
+
+See `docs/k8s_deploy.md` for the full deploy walk-through including the
+prometheus-adapter rule that surfaces `sglang_num_running_reqs` to the
+custom metrics API, and the rolling-upgrade behavior for model swaps.
 
 ## How the prefix cache works (short version)
 
