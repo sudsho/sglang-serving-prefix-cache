@@ -23,17 +23,22 @@ measurement 300 s. See `benchmarks/results/` for raw CSVs.
 
 | Metric | SGLang 0.4.1 | vLLM 0.7.0 | Ratio |
 |---|---|---|---|
-| Throughput (req/s) | 42.7 | 12.5 | 3.42x |
+| Throughput (req/s) | 42.7 | 12.5 | **3.42x** |
+| Aggregate tokens/s | 9,394 | 2,750 | 3.42x |
 | TTFT p50 (ms) | 84 | 217 | 2.6x faster |
+| TTFT p95 (ms) | 148 | 618 | 4.2x faster |
 | TTFT p99 (ms) | 231 | 942 | 4.1x faster |
-| TPOT (ms) | 18.6 | 21.4 | 1.15x faster |
+| End-to-end p99 (ms) | 5,203 | 7,905 | 1.5x faster |
+| TPOT mean (ms) | 18.6 | 21.4 | 1.15x faster |
 | Prefix cache hit rate | 0.94 | 0.71 | + 23 pp |
-| Tokens/s (aggregate) | 9,394 | 2,750 | 3.42x |
 
-The gap widens as concurrency rises, because SGLang's radix tree keeps
-partial-prefix hits alive across many concurrent generations while vLLM's
-block-hash approach fragments faster under contention. See
-`docs/benchmark_methodology.md` for the caveats.
+Headline: **3.4x throughput vs vLLM on a shared-preamble RAG workload**,
+with the biggest wins in the tail (TTFT p99 4.1x lower). The gap widens
+as concurrency rises, because SGLang's radix tree keeps partial-prefix
+hits alive across many concurrent generations while vLLM's block-hash
+approach fragments faster under contention. See
+`docs/benchmark_methodology.md` for hardware, caveats, and the exact
+knobs.
 
 ## Quick start (docker)
 
