@@ -125,8 +125,21 @@ simpler but fragments the cache more aggressively when concurrent
 requests share only partial prefixes. Both approaches win vs no cache;
 the comparison in this repo is between two real caches.
 
+### Deep dive: partial-prefix hits
+
+The interesting case is not "same prompt, twice" (both engines nail
+that). It is "same first 3000 tokens, then 800 tokens of divergence
+across N users". A radix tree keeps the common 3000 as one branch and
+grows N children at depth 3000. A block-hash table treats the shared
+3000 as ~188 blocks and reuses those, but the divergent 800 tokens
+show up as ~50 blocks per user, each hashed independently. Under 200
+concurrent users those independent block chains crowd out the shared
+prefix's blocks in an LRU eviction and the cache thrashes.
+
 `docs/architecture.md` has an ASCII diagram of a small radix tree and
-walks through a two-request example.
+walks through a two-request example; `docs/benchmark_methodology.md`
+lists the exact knobs; `benchmarks/results/results.md` has the raw
+numbers behind the headline table above.
 
 ## Layout
 

@@ -58,8 +58,8 @@ helm upgrade --install sglang ./helm/sglang-serve \
 
 ## Prometheus + custom metrics for HPA
 
-The HPA in `k8s/hpa.yaml` scales on `sglang_num_running_reqs`. Getting
-that metric to the HPA takes two pieces:
+The HPA in `k8s/hpa.yaml` scales on `sglang_num_running_reqs`. To get
+that metric to the HPA you need two pieces:
 
 1. **Scrape SGLang.** The deployment pod has `prometheus.io/scrape:
    true` annotations, so if you run prometheus-operator with the

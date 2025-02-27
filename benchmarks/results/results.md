@@ -49,4 +49,4 @@ Sample raw request CSVs are at:
 - `benchmarks/results/baseline-feb2025-sglang.csv`
 - `benchmarks/results/baseline-feb2025-vllm.csv`
 
-Only the first ~50 rows of each are checked in as a smoke sample. Running the harness produces the full ~13k / ~4k row files.
+Only the first ~50 rows of each are checked in as a smoke sample. A full harness run produces the ~13k / ~4k row files.
