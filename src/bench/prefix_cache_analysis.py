@@ -1,16 +1,14 @@
 """Dump SGLang's radix tree / prefix cache stats.
 
-SGLang exposes a few internal endpoints for scheduling telemetry. The one
-we care about is `/get_server_info`, which returns the current cache
-utilization + hit-rate metrics per model runner. We also poll the
-Prometheus-formatted `/metrics` endpoint and pull out the counters that
-matter for the "prefix cache tree health" story:
+NOTE: The metric names hardcoded in PROM_KEYS below use underscores
+(e.g. sglang_num_running_reqs). Recent SGLang builds actually export
+them with colons (e.g. sglang:num_running_reqs), so this module will
+return zeros against a live server until PROM_KEYS is updated to match
+the exact names your server emits. Confirm with
+`curl http://<host>:30000/metrics | grep sglang`.
 
-    sglang_num_used_tokens
-    sglang_num_running_reqs
-    sglang_num_queue_reqs
-    sglang_cache_hit_rate         (0..1)
-    sglang_tree_cache_size        (tokens)
+There is also no vLLM support here; vLLM exposes a different metric
+namespace (e.g. vllm:gpu_prefix_cache_hit_rate).
 
 Usage:
     python -m src.bench.prefix_cache_analysis --url http://localhost:30000

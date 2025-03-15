@@ -1,7 +1,3 @@
-# Copy this to .github/workflows/test.yml once your token has the workflow scope.
-# It is checked in as a `.example` because the token used to push this repo
-# does not have the workflow scope.
-
 name: test
 
 on:

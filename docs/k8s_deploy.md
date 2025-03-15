@@ -58,8 +58,14 @@ helm upgrade --install sglang ./helm/sglang-serve \
 
 ## Prometheus + custom metrics for HPA
 
-The HPA in `k8s/hpa.yaml` scales on `sglang_num_running_reqs`. To get
-that metric to the HPA you need two pieces:
+The HPA manifest and the adapter rule sketched below are TEMPLATES.
+SGLang exposes its metrics with colon-separated names
+(e.g. `sglang:num_running_reqs`), not underscore-separated names.
+Before wiring the HPA end-to-end, confirm the exact metric name your
+SGLang build exports via `curl http://<pod>:30000/metrics` and use that
+spelling consistently in the pod annotation, prometheus scrape config,
+prometheus-adapter rule, and the HPA `metric.name` field. The values
+below use underscores as a placeholder and will not resolve as-is.
 
 1. **Scrape SGLang.** The deployment pod has `prometheus.io/scrape:
    true` annotations, so if you run prometheus-operator with the
@@ -67,35 +73,34 @@ that metric to the HPA you need two pieces:
    plain Prometheus, use a scrape config like `monitoring/prometheus.yml`
    pointed at the pod IPs.
 
-2. **Expose the metric via prometheus-adapter.** Add a rule like:
+2. **Expose the metric via prometheus-adapter.** A rule of the shape:
 
    ```yaml
    rules:
-     - seriesQuery: 'sglang_num_running_reqs{namespace!="",pod!=""}'
+     - seriesQuery: '<your-metric-name>{namespace!="",pod!=""}'
        resources:
          overrides:
            namespace: {resource: "namespace"}
            pod: {resource: "pod"}
        name:
-         matches: "sglang_num_running_reqs"
-         as: "sglang_num_running_reqs"
+         matches: "<your-metric-name>"
+         as: "<your-metric-name>"
        metricsQuery: 'avg_over_time(<<.Series>>{<<.LabelMatchers>>}[1m])'
    ```
 
-   Once the adapter is up, `kubectl get --raw
-   "/apis/custom.metrics.k8s.io/v1beta1/namespaces/llm-serving/pods/*/sglang_num_running_reqs"`
-   should return something.
-
 3. **Confirm the HPA sees it.** `kubectl -n llm-serving get hpa
-   sglang-serve` should show the current value not as `<unknown>`.
+   sglang-serve` should show a numeric value, not `<unknown>`.
 
 ## Grafana
 
-The dashboard JSON at `monitoring/grafana-dashboard.json` is a drop-in.
-Auto-provisioning is set up in the compose stack, but on a real
-cluster upload it manually or via the `grafana-operator`.
+The dashboard JSON at `monitoring/grafana-dashboard.json` is a
+template with placeholder PromQL queries against a made-up metric-name
+scheme. It will render "No data" against a real SGLang or vLLM until
+you rewrite the panel queries to match the metric names your servers
+actually expose (SGLang uses colons, vLLM uses `vllm:...` and different
+names again, e.g. `vllm:gpu_prefix_cache_hit_rate`).
 
-Panels:
+Intended panels once queries are fixed:
 
 - Prefix cache hit rate (SGLang + vLLM)
 - Throughput (req/s)

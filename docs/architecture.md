@@ -5,17 +5,23 @@
 Every incoming request is shaped like this:
 
 ```
-[ system prompt, ~1.2k tokens ]
-[ few-shot turn 1: user + assistant, ~330 tokens ]
-[ few-shot turn 2: user + assistant, ~330 tokens ]
+[ system prompt ]
+[ few-shot turn 1: user + assistant ]
+[ few-shot turn 2: user + assistant ]
 ...
-[ few-shot turn 8: user + assistant, ~330 tokens ]
-[ user turn: query + retrieved docs, ~180 tokens ]
+[ few-shot turn 8: user + assistant ]
+[ user turn: query + retrieved docs ]
 ```
 
-The first 3.8k tokens are byte-identical across users. Only the last ~180
-tokens vary per request. That is a textbook shared-preamble workload, and
-it is where prefix caching is worth the most.
+The system prompt and the few-shot turns are byte-identical across
+users. Only the last (per-request) user turn varies. That is a textbook
+shared-preamble workload, and it is where prefix caching is worth the
+most.
+
+The actual token counts depend on your tokenizer; the exact preamble
+shipped in `src/preamble/system_prompt.txt` and
+`src/preamble/few_shot.jsonl` is a small illustrative sample, not a
+production-scale prompt.
 
 ## Radix tree, at a glance
 
@@ -34,23 +40,22 @@ prefilled.
 ```
                 (root)
                   |
-     [system prompt, 1180 tok]
+          [ system prompt ]
                   |
-        [fewshot 1..8, 2640 tok]
+        [ fewshot 1..8 ]
              /       |       \
      [query A]  [query B]  [query C]
-       180 tok    180 tok    180 tok
 ```
 
 For the workload above:
 
-- request A arrives first: prefill 3820 tokens (system + few-shots + A)
-- request B arrives right after: matches 3640 tokens (system + few-shots),
-  prefills only its 180-token query
+- request A arrives first: prefill (system + few-shots + A)
+- request B arrives right after: matches (system + few-shots),
+  prefills only its query
 - request C: same as B
 
-The prefill cost drops from ~O(N * 3820) to ~O(N * 180 + 3820) for N
-concurrent users on the same preamble, once the tree is warm.
+Once the tree is warm, per-request prefill cost drops from the full
+prompt to just the divergent per-user suffix.
 
 ## vLLM comparison
 
@@ -65,16 +70,15 @@ the hash matches an existing KV block that block is reused.
   so under high concurrency the cache fragments.
 
 For a shared-preamble workload where every request starts at token 0 of
-the same system prompt, both algorithms will hit. The tree is more
-resilient when the concurrent set of requests all share a long common
-prefix but diverge at different depths, which is exactly the
-few-shot-mixing pattern most real RAG deployments have.
+the same system prompt, both algorithms will hit. Which one wins at a
+given concurrency and prompt-mix is an empirical question - this repo
+does not answer it (see `benchmarks/results/results.md`).
 
 ## System diagram
 
 ```
 +----------------+           +--------------+
-|  RAG clients   |  200x     |   SGLang     |
+|  RAG clients   |           |   SGLang     |
 |  (async httpx) +---------->|   :30000     |
 +----------------+           +---+----------+
                                  |
@@ -105,12 +109,13 @@ few-shot-mixing pattern most real RAG deployments have.
   warmup + measurement windows, dumps per-request CSVs and a summary
   JSON, then invokes report_gen to produce the human-facing tables.
 - `src/bench/prefix_cache_analysis.py` polls SGLang's `/get_server_info`
-  + `/metrics` on an interval to capture cache hit rate, KV
-  utilization, running vs queued requests. Feeds the numbers in the
-  results table.
+  and `/metrics`. Note: the metric names currently hardcoded in
+  `PROM_KEYS` do not match the colon-separated names real SGLang builds
+  emit, so this module returns zeros against a live server until you
+  fix the names. See the caveats section in the top-level README.
 - `src/bench/report_gen.py` reads the per-request CSVs (or the summary
   JSON if present) and produces a markdown + CSV report with p50/p99
   TTFT, TPOT, throughput, and the SGLang vs vLLM ratio.
 
-See `benchmark_methodology.md` for the caveats + how to run a real
-measurement, and `k8s_deploy.md` for the deploy walk-through.
+See `benchmark_methodology.md` for the intended harness knobs, and
+`k8s_deploy.md` for the deploy walk-through.

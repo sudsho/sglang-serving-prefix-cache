@@ -21,7 +21,7 @@ install:
 	$(PIP) install -r requirements.txt
 
 dev-install:
-	$(PIP) install -e ".[dev,bench]"
+	$(PIP) install -e ".[dev]"
 
 fmt:
 	ruff format src tests
