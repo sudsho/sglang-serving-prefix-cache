@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import json
 
 import httpx
@@ -12,14 +11,27 @@ from src.bench.run_bench import _load_queries, _run_one_engine
 from src.client.rag_client import RagClient, RagRequest
 
 
-def _stream_bytes(chunks: list[str]) -> httpx.Response:
-    def _emit():
-        for c in chunks:
-            payload = {"choices": [{"delta": {"content": c}}]}
-            yield f"data: {json.dumps(payload)}\n\n".encode()
-        yield b"data: [DONE]\n\n"
+class _AsyncByteStream(httpx.AsyncByteStream):
+    """Async stream so httpx's AsyncClient send path accepts the mock response
+    (a sync generator trips `assert isinstance(response.stream, AsyncByteStream)`)."""
 
-    return httpx.Response(200, stream=_emit(), headers={"content-type": "text/event-stream"})
+    def __init__(self, parts: list[bytes]) -> None:
+        self._parts = parts
+
+    async def __aiter__(self):
+        for p in self._parts:
+            yield p
+
+
+def _stream_bytes(chunks: list[str]) -> httpx.Response:
+    parts: list[bytes] = []
+    for c in chunks:
+        payload = {"choices": [{"delta": {"content": c}}]}
+        parts.append(f"data: {json.dumps(payload)}\n\n".encode())
+    parts.append(b"data: [DONE]\n\n")
+    return httpx.Response(
+        200, stream=_AsyncByteStream(parts), headers={"content-type": "text/event-stream"}
+    )
 
 
 def test_load_queries_reads_jsonl(tmp_path):

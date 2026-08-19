@@ -10,7 +10,6 @@ import argparse
 import csv
 import json
 from pathlib import Path
-from typing import Iterable
 
 
 def percentile(values, q: float) -> float:

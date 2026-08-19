@@ -1,14 +1,13 @@
 """Dump SGLang's radix tree / prefix cache stats.
 
-NOTE: The metric names hardcoded in PROM_KEYS below use underscores
-(e.g. sglang_num_running_reqs). Recent SGLang builds actually export
-them with colons (e.g. sglang:num_running_reqs), so this module will
-return zeros against a live server until PROM_KEYS is updated to match
-the exact names your server emits. Confirm with
+The metric names below are the colon-form names recent SGLang builds
+actually export (e.g. `sglang:cache_hit_rate`, `sglang:num_running_reqs`).
+Confirm against your server with
 `curl http://<host>:30000/metrics | grep sglang`.
 
-There is also no vLLM support here; vLLM exposes a different metric
-namespace (e.g. vllm:gpu_prefix_cache_hit_rate).
+vLLM exposes a different namespace (e.g. `vllm:gpu_prefix_cache_hit_rate`);
+pass those names via PROM_KEYS / the summarize mapping if you point this at
+a vLLM server.
 
 Usage:
     python -m src.bench.prefix_cache_analysis --url http://localhost:30000
@@ -23,13 +22,12 @@ from dataclasses import dataclass, field
 
 import httpx
 
-
 PROM_KEYS = [
-    "sglang_num_used_tokens",
-    "sglang_num_running_reqs",
-    "sglang_num_queue_reqs",
-    "sglang_cache_hit_rate",
-    "sglang_tree_cache_size",
+    "sglang:num_used_tokens",
+    "sglang:num_running_reqs",
+    "sglang:num_queue_reqs",
+    "sglang:cache_hit_rate",
+    "sglang:tree_cache_size",
 ]
 
 
@@ -81,11 +79,11 @@ def snapshot(base_url: str, timeout: float = 5.0) -> CacheSnapshot:
 
 
 def summarize_snapshot(snap: CacheSnapshot) -> dict:
-    hit_rate = snap.prom.get("sglang_cache_hit_rate", 0.0)
-    used = snap.prom.get("sglang_num_used_tokens", 0.0)
-    tree = snap.prom.get("sglang_tree_cache_size", 0.0)
-    running = snap.prom.get("sglang_num_running_reqs", 0.0)
-    queued = snap.prom.get("sglang_num_queue_reqs", 0.0)
+    hit_rate = snap.prom.get("sglang:cache_hit_rate", 0.0)
+    used = snap.prom.get("sglang:num_used_tokens", 0.0)
+    tree = snap.prom.get("sglang:tree_cache_size", 0.0)
+    running = snap.prom.get("sglang:num_running_reqs", 0.0)
+    queued = snap.prom.get("sglang:num_queue_reqs", 0.0)
     # server_info schema is version-dependent; grab a few defensive fields
     max_total = 0
     try:

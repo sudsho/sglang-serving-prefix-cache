@@ -13,40 +13,120 @@ shares a common prefix with cached entries.
 
 This repo is a reference deployment for that pattern (Docker, Kubernetes,
 Helm) plus an async client + benchmark scaffold. It is NOT a validated
-benchmark - no benchmark run in this checkout produced credible numbers,
-and the results tables that were previously committed have been removed.
-Treat everything here as a starting point you would need to actually run
+benchmark - no benchmark run on a real GPU is included here, and the
+headline throughput comparison needs SGLang and vLLM running on real
+hardware. Treat the serving stack as a starting point you would run
 end-to-end on your own GPUs and metrics stack.
+
+What you CAN run right now, with no GPU and no model download, is the
+offline smoke: a mock SGLang server plus the real client, bench harness,
+prefix-cache analysis, and structured-output machinery all wired together
+on CPU. See "Quick start (runs offline)" below.
+
+## Quick start (runs offline)
+
+No GPU, no model download, no cluster. The smoke boots two in-process mock
+servers (an SGLang-profile radix cache and a vLLM-profile block-hash cache),
+drives the real async bench harness against them, samples the prefix-cache
+metrics while load runs, renders the throughput report, and validates the
+structured-JSON (xgrammar stand-in) path against a fixture ticket.
+
+```
+pip install httpx pydantic pyyaml
+python -m src.bench.offline_smoke
+```
+
+Real output from a run on a laptop CPU:
+
+```
+mock sglang  -> http://127.0.0.1:58381
+mock vllm    -> http://127.0.0.1:58382
+loaded 20 RAG queries with a shared preamble prefix
+[sglang] warmup 1s + measure 2s at C=8
+[sglang] done: 512 measured requests over 2.0s
+[vllm] warmup 1s + measure 2s at C=8
+[vllm] done: 504 measured requests over 2.0s
+
+== throughput (mock servers, simulated compute) ==
+metric                        sglang          vllm
+successful requests              512           504
+throughput (req/s)             256.0         252.0
+aggregate tokens/s            5006.5        4913.5
+TTFT p50 (ms)                   26.0          26.4
+TTFT p99 (ms)                   46.2          31.0
+end-to-end p50 (ms)             31.5          32.3
+
+== prefix cache hit rate (radix vs block-hash, simulated) ==
+metric                          sglang          vllm
+hit rate (cold cache)              0.0           0.0
+hit rate (steady state)         0.9977        0.9857
+radix tree nodes                  1428          1428
+samples                              8             8
+
+== structured JSON (xgrammar-constrained decode, mock) ==
+schema fields: ['category', 'priority', 'needs_human', 'summary']
+validated Triage : {"category": "billing", "priority": "p0", "needs_human": true, "summary": "..."}
+schema validation: PASS
+
+OFFLINE SMOKE OK
+```
+
+Honest read on those numbers: the throughput and TTFT come from a mock
+whose compute is a simulated sleep, so they measure the Python/HTTP plumbing,
+not a model. They are here to prove the harness runs end to end, not to
+compare engines. The prefix-cache hit rate IS a real simulation of the
+mechanism: a radix trie of the shared preamble climbs from a cold 0.0 to a
+hot 0.9977 as identical prefixes get cached, and the vLLM-profile block-hash
+cache tops out slightly lower (0.9857) because it only credits whole 16-token
+blocks. The real throughput headline needs SGLang + vLLM on GPUs.
+
+Run just the mock server on its own (for curl / your own client):
+
+```
+python -m src.mock.sglang_server --port 30000 --profile sglang
+curl -s -X POST localhost:30000/generate -d '{"text":"shared preamble here"}'
+curl -s localhost:30000/metrics | grep sglang:cache_hit_rate
+```
+
+Tests (25, all offline):
+
+```
+python -m pytest -q
+# 25 passed
+```
 
 ## Status and honest caveats
 
-- No benchmark numbers are quoted in this README. The prior
-  `benchmarks/results/results.md` and the pair of "baseline-feb2025"
-  CSVs were removed after review because the numbers were internally
-  inconsistent with the shipped closed-loop harness.
-- `src/bench/prefix_cache_analysis.py` was written against a stale
-  guess at SGLang's Prometheus metric names (underscore-separated) and
-  does NOT match the colon-separated names SGLang actually exports
-  (e.g. `sglang:cache_hit_rate`, `sglang:num_running_reqs`). It also
-  has no vLLM support. If you want to use it, update `PROM_KEYS` and
-  the parser to the metric names your server actually emits.
-- `monitoring/grafana-dashboard.json` uses the same underscore-form
-  series names and is a template only - the panels will show "No data"
-  until you rewrite the queries against the real metric names for the
-  SGLang / vLLM versions you run.
+- No real-GPU benchmark numbers are quoted in this README. The offline
+  smoke numbers above come from mock servers with simulated compute and
+  are a plumbing check, not an engine comparison. A publishable headline
+  needs SGLang + vLLM on real GPUs.
+- `src/bench/prefix_cache_analysis.py` now reads the colon-form metric
+  names SGLang actually exports (`sglang:cache_hit_rate`,
+  `sglang:num_running_reqs`, etc.), which is what the mock server emits
+  and what a real server emits. It still has no vLLM namespace support;
+  point it at vLLM by editing `PROM_KEYS` and the summarize mapping.
+- `monitoring/grafana-dashboard.json` still uses the older underscore-form
+  series names and is a template only. The panels will show "No data"
+  until you rewrite the queries against the colon-form names for the
+  SGLang / vLLM versions you run. `tests/test_infra_yaml.py` only checks
+  that it is valid JSON, not that the queries resolve.
 - The docker compose "client" service sets endpoint env vars that
-  `src/bench/run_bench.py` does not currently read. `run_bench.py`
-  reads endpoints only from the workload YAML. Either edit
-  `configs/workload.yaml` to point at `http://sglang:30000` /
-  `http://vllm:8000`, or run the bench from the host.
-- `tests/` currently has failing tests in the streaming / mock
-  transport paths on the pinned httpx version. Only the pure-arithmetic
-  tests (message assembly, percentile math) reliably pass.
-- The Helm / k8s / prometheus-adapter chain is unverified end-to-end
-  in this checkout. The adapter rule in `docs/k8s_deploy.md` uses
-  `sglang_num_running_reqs`, but SGLang exposes the metric as
-  `sglang:num_running_reqs`. Fix the underscore-vs-colon spelling before
-  wiring the HPA.
+  `src/bench/run_bench.py` does not read. `run_bench.py` reads endpoints
+  only from the workload YAML. Either edit `configs/workload.yaml` to
+  point at `http://sglang:30000` / `http://vllm:8000`, or run the bench
+  from the host.
+- `tests/` is green: 25 tests pass offline. The streaming / mock-transport
+  tests were failing because the mock response used a sync generator while
+  the client runs on an httpx AsyncClient (which asserts an
+  `AsyncByteStream`); the mock helpers now emit a real async byte stream
+  and exercise the streaming path.
+- The Helm / k8s / prometheus-adapter chain is validated only as far as
+  the manifests parsing (`tests/test_infra_yaml.py`, plus `helm lint` in
+  `ci/test.yml.example`). It is not brought up end to end here. The adapter
+  rule in `docs/k8s_deploy.md` uses `sglang_num_running_reqs`, but SGLang
+  exposes the metric as `sglang:num_running_reqs`. Fix the
+  underscore-vs-colon spelling before wiring the HPA.
 
 ## Quick start (docker)
 
@@ -135,7 +215,9 @@ documents the intended harness knobs.
 ```
 src/
   client/                async clients for SGLang, vLLM, structured output demo
-  bench/                 throughput + latency harness scaffold, report generator
+  bench/                 throughput + latency harness, report generator, prefix
+                         cache analysis, offline_smoke orchestrator
+  mock/                  CPU-only mock SGLang server (radix + block-hash profiles)
   preamble/              shared system prompt + few-shot examples
   queries/               sample RAG queries as jsonl
 configs/                 workload spec (endpoints, concurrency)

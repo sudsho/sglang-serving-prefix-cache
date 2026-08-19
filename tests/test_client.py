@@ -10,17 +10,35 @@ import pytest
 from src.client.rag_client import RagClient, RagRequest, build_messages, load_preamble
 
 
-def _mock_stream_response(chunks: list[str]) -> httpx.Response:
-    def _emit():
-        for c in chunks:
-            payload = {"choices": [{"delta": {"content": c}}]}
-            yield f"data: {json.dumps(payload)}\n\n".encode()
-        # final chunk with usage, then [DONE]
-        usage = {"choices": [{"delta": {}}], "usage": {"prompt_tokens": 3800, "completion_tokens": 42}}
-        yield f"data: {json.dumps(usage)}\n\n".encode()
-        yield b"data: [DONE]\n\n"
+class _AsyncByteStream(httpx.AsyncByteStream):
+    """An httpx async stream backed by a list of byte chunks.
 
-    return httpx.Response(200, stream=_emit(), headers={"content-type": "text/event-stream"})
+    The RAG client uses an AsyncClient, and httpx's send path asserts the mock
+    response carries an AsyncByteStream (a plain sync generator trips
+    `assert isinstance(response.stream, AsyncByteStream)`), so the mock must be
+    genuinely async to exercise the streaming code path.
+    """
+
+    def __init__(self, parts: list[bytes]) -> None:
+        self._parts = parts
+
+    async def __aiter__(self):
+        for p in self._parts:
+            yield p
+
+
+def _mock_stream_response(chunks: list[str]) -> httpx.Response:
+    parts: list[bytes] = []
+    for c in chunks:
+        payload = {"choices": [{"delta": {"content": c}}]}
+        parts.append(f"data: {json.dumps(payload)}\n\n".encode())
+    # final chunk with usage, then [DONE]
+    usage = {"choices": [{"delta": {}}], "usage": {"prompt_tokens": 3800, "completion_tokens": 42}}
+    parts.append(f"data: {json.dumps(usage)}\n\n".encode())
+    parts.append(b"data: [DONE]\n\n")
+    return httpx.Response(
+        200, stream=_AsyncByteStream(parts), headers={"content-type": "text/event-stream"}
+    )
 
 
 def test_build_messages_puts_query_last():

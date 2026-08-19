@@ -17,7 +17,6 @@ from typing import Any
 
 import httpx
 
-
 PREAMBLE_DIR = Path(__file__).resolve().parents[1] / "preamble"
 
 
